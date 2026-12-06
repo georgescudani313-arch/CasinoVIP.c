@@ -1875,4 +1875,58 @@ static UIColor *accent_for_theme(int themeIdx) {
     [self updateBetUI];
 }
 
-- (void)togglePanel {
+- (void)togglePanel {    UIWindow *win = [self activeWindow];
+    if (win) {
+        self.panel.center = CGPointMake(win.bounds.size.width / 2.0, win.bounds.size.height / 2.0);
+        [win bringSubviewToFront:self.panel];
+        [win bringSubviewToFront:self.floatBar];
+    }
+    self.panel.hidden = !self.panel.hidden;
+}
+
+- (void)tabTapped:(UIButton *)btn { self.activeTab = (int)btn.tag; [self applyThemeVisuals]; }
+- (void)themeTapped:(UIButton *)btn {
+    self.themeIdx = (int)btn.tag;
+    [[NSUserDefaults standardUserDefaults] setInteger:self.themeIdx forKey:@"CVIP_Theme"];
+    [self applyThemeVisuals];
+}
+- (void)alphaChanged:(UISlider *)sl {
+    self.menuAlpha = sl.value;
+    [[NSUserDefaults standardUserDefaults] setFloat:self.menuAlpha forKey:@"CVIP_Alpha"];
+    [self applyThemeVisuals];
+}
+- (void)miniBarChanged:(UISwitch *)sw {
+    self.compactBar = sw.isOn ? 1 : 0;
+    [[NSUserDefaults standardUserDefaults] setBool:(self.compactBar != 0) forKey:@"CVIP_MiniBar"];
+    [self applyThemeVisuals];
+}
+
+- (void)handleGenericPan:(UIPanGestureRecognizer *)pan {
+    UIView *v = pan.view;
+    UIView *sv = v.superview;
+    if (!v || !sv) return;
+    CGPoint t = [pan translationInView:sv];
+    CGPoint c = CGPointMake(v.center.x + t.x, v.center.y + t.y);
+    CGFloat hw = v.bounds.size.width / 2.0;
+    CGFloat hh = v.bounds.size.height / 2.0;
+    if (c.x < hw) c.x = hw;
+    if (c.x > sv.bounds.size.width - hw) c.x = sv.bounds.size.width - hw;
+    if (c.y < hh) c.y = hh;
+    if (c.y > sv.bounds.size.height - hh) c.y = sv.bounds.size.height - hh;
+    v.center = c;
+    [pan setTranslation:CGPointZero inView:sv];
+}
+
+@end
+
+__attribute__((constructor))
+static void init_casino_vip(void) {
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification *note) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [[CasinoVIPMenu shared] attachToWindow];
+        });
+    }];
+}
