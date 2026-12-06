@@ -15,7 +15,8 @@ jobs:
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           clang -x objective-c -fobjc-arc -arch arm64 -isysroot "$SDK" -miphoneos-version-min=13.0 \
             -dynamiclib \
-            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework Vision \
+            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+            -framework CoreMedia -framework CoreVideo -framework Vision -framework ReplayKit \
             -install_name @rpath/CasinoVIP.dylib \
             CasinoVIP.c -o CasinoVIP.dylib
           codesign -f -s - CasinoVIP.dylib
