@@ -9,6 +9,10 @@
 //  DANUTXX CASINO VIP — POKER MONTE CARLO + BLACKJACK ENGINE
 // ============================================================
 
+typedef struct {
+    int c[5];
+} Board5;
+
 static inline uint32_t rng_next(uint32_t *state) {
     uint32_t x = *state;
     x ^= x << 13;
@@ -167,9 +171,9 @@ static NSString *hand_name_from_score(uint32_t score) {
 
 static NSString *card_str(int c) {
     if (c < 0 || c > 51) return @"--";
-    static NSString *ranks[13] = {@"2",@"3",@"4",@"5",@"6",@"7",@"8",@"9",@"T",@"J",@"Q",@"K",@"A"};
-    static NSString *suits[4]  = {@"♠",@"♥",@"♦",@"♣"};
-    return [NSString stringWithFormat:@"%@%@", ranks[c % 13], suits[c / 13]];
+    static const char *ranks[13] = {"2","3","4","5","6","7","8","9","T","J","Q","K","A"};
+    static const char *suits[4]  = {"♠","♥","♦","♣"};
+    return [NSString stringWithFormat:@"%s%s", ranks[c % 13], suits[c / 13]];
 }
 
 // ============================================================
@@ -606,7 +610,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         UIScrollView *sBJ = self.tabScrolls[1];
         y = 5.0;
 
-        // Rezultat Blackjack sus
         self.bjResBox = [[UIView alloc] initWithFrame:CGRectMake(pad, y, fullW, 52)];
         self.bjResBox.layer.cornerRadius = 9;
         self.bjResBox.layer.borderWidth = 1.2;
@@ -621,7 +624,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         [self.bjResBox addSubview:self.bjSubLabel];
         y += 58.0;
 
-        // Cartea Dealerului
         [sBJ addSubview:[self makeLabel:CGRectMake(pad, y, fullW, 13) text:@"CARTEA DEALERULUI:" size:9.5 bold:YES color:[UIColor lightGrayColor]]];
         y += 15.0;
 
@@ -644,7 +646,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         }
         y += 60.0;
 
-        // Tip Mana (Hard / Soft / Pereche)
         [sBJ addSubview:[self makeLabel:CGRectMake(pad, y, fullW, 13) text:@"MANA TA:" size:9.5 bold:YES color:[UIColor lightGrayColor]]];
         y += 15.0;
 
@@ -665,7 +666,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         }
         y += 29.0;
 
-        // 10 butoane dinamice pt mana jucatorului
         for (int i = 0; i < 10; i++) {
             int row = i / 5, col = i % 5;
             UIButton *pb = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -681,7 +681,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         }
         y += 62.0;
 
-        // Mini Hi-Lo Card Counter
         self.hiLoLabel = [self makeLabel:CGRectMake(pad, y, fullW, 15) text:@"Hi-Lo Count: 0 (Neutru)" size:10.5 bold:YES color:[UIColor lightGrayColor]];
         [sBJ addSubview:self.hiLoLabel];
         y += 18.0;
@@ -783,7 +782,6 @@ static UIColor *accent_for_theme(int themeIdx) {
 - (void)slotTapped:(UIButton *)btn {
     int idx = (int)btn.tag;
     if (_activeSlot == idx && _cards[idx] >= 0) {
-        // Al doilea tap pe slotul activ il goleste
         _cards[idx] = -1;
         [self updatePokerUI];
         [self runPokerSimulation];
@@ -797,7 +795,6 @@ static UIColor *accent_for_theme(int themeIdx) {
 - (void)rankTapped:(UIButton *)btn {
     int r = (int)btn.tag;
     if (r == -2) {
-        // Backspace / Sterge slotul curent
         if (_cards[_activeSlot] >= 0) {
             _cards[_activeSlot] = -1;
         } else if (_activeSlot > 0) {
@@ -818,12 +815,11 @@ static UIColor *accent_for_theme(int themeIdx) {
     int suit = (int)btn.tag;
     int card = suit * 13 + _pendingRank;
     if ([self isCardUsed:card excludingSlot:_activeSlot]) {
-        return; // Carte deja selectata
+        return;
     }
     _cards[_activeSlot] = card;
     _pendingRank = -1;
 
-    // Avanseaza automat la urmatorul slot gol
     for (int step = 1; step <= 7; step++) {
         int nxt = (_activeSlot + step) % 7;
         if (_cards[nxt] < 0) { _activeSlot = nxt; break; }
@@ -898,19 +894,20 @@ static UIColor *accent_for_theme(int themeIdx) {
     if (_cards[0] < 0 || _cards[1] < 0) return;
 
     int h0 = _cards[0], h1 = _cards[1];
-    int board[5];
+    Board5 bCopy;
+    memset(&bCopy, 0, sizeof(bCopy));
     int bCount = 0;
     uint64_t usedMask = (1ULL << h0) | (1ULL << h1);
     for (int i = 2; i < 7; i++) {
         if (_cards[i] >= 0) {
-            board[bCount++] = _cards[i];
+            bCopy.c[bCount++] = _cards[i];
             usedMask |= (1ULL << _cards[i]);
         }
     }
 
     int curCards[7];
     curCards[0] = h0; curCards[1] = h1;
-    for (int i = 0; i < bCount; i++) curCards[2 + i] = board[i];
+    for (int i = 0; i < bCount; i++) curCards[2 + i] = bCopy.c[i];
     uint32_t curScore = eval_poker_hand(curCards, 2 + bCount);
     NSString *curName = hand_name_from_score(curScore);
 
@@ -929,16 +926,15 @@ static UIColor *accent_for_theme(int themeIdx) {
         int needBoard = 5 - bCount;
         int needTotal = needBoard + opps * 2;
         int wins = 0, ties = 0;
-        uint32_t rng = (uint32_t)(0x9E3779B9u ^ (gen * 2654435761u) ^ (h0 << 8) ^ h1);
+        uint32_t rng = (uint32_t)(0x9E3779B9u ^ ((uint32_t)gen * 2654435761u) ^ ((uint32_t)h0 << 8) ^ (uint32_t)h1);
         if (rng == 0) rng = 0x1337BEEF;
 
         int simBoard[5];
-        for (int i = 0; i < bCount; i++) simBoard[i] = board[i];
+        for (int i = 0; i < bCount; i++) simBoard[i] = bCopy.c[i];
         int my7[7], opp7[7];
         my7[0] = h0; my7[1] = h1;
 
         for (int it = 0; it < ITERS; it++) {
-            // Partial Fisher-Yates
             for (int k = 0; k < needTotal; k++) {
                 int j = k + (int)(rng_next(&rng) % (uint32_t)(dSize - k));
                 int tmp = deck[k]; deck[k] = deck[j]; deck[j] = tmp;
@@ -1026,7 +1022,7 @@ static UIColor *accent_for_theme(int themeIdx) {
 
 - (void)updateBlackjackUI {
     UIColor *acc = accent_for_theme(self.themeIdx);
-    int d = _bjDealer; // 2..11
+    int d = _bjDealer;
 
     for (UIButton *db in self.bjDealerBtns) {
         BOOL sel = ((int)db.tag == d);
@@ -1039,7 +1035,6 @@ static UIColor *accent_for_theme(int themeIdx) {
         mb.layer.borderColor = sel ? [UIColor whiteColor].CGColor : [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
     }
 
-    // Populeaza butoanele jucatorului in functie de mod
     NSArray *pTitles;
     int pVals[10];
     int pCount = 10;
@@ -1072,14 +1067,12 @@ static UIColor *accent_for_theme(int themeIdx) {
         }
     }
 
-    // Calcul Basic Strategy (S17, DAS)
     NSString *act = @"HIT";
     NSString *sub = @"Trage carte";
     UIColor *col = [UIColor colorWithRed:0.15 green:0.55 blue:1.0 alpha:0.85];
 
     int p = _bjPlayerVal;
     if (_bjMode == 2) {
-        // PERECHI
         if (p == 11 || p == 8) {
             act = @"SPLIT"; sub = @"Imparte mereu Asii si Optarii";
         } else if (p == 10) {
@@ -1099,12 +1092,11 @@ static UIColor *accent_for_theme(int themeIdx) {
         } else if (p == 4) {
             if (d == 5 || d == 6) { act = @"SPLIT"; sub = @"Imparte 4-4 doar vs 5-6"; }
             else { act = @"HIT"; sub = @"Trage carte (8)"; }
-        } else { // 2-2, 3-3
+        } else {
             if (d <= 7) { act = @"SPLIT"; sub = @"Imparte vs 2..7"; }
             else { act = @"HIT"; sub = @"Trage carte"; }
         }
     } else if (_bjMode == 1) {
-        // SOFT (cu As)
         if (p >= 19) {
             act = @"STAND"; sub = @"Mana puternica, stai";
         } else if (p == 18) {
@@ -1117,12 +1109,11 @@ static UIColor *accent_for_theme(int themeIdx) {
         } else if (p == 15 || p == 16) {
             if (d >= 4 && d <= 6) { act = @"DOUBLE"; sub = @"Dubleaza vs 4..6 (altfel Hit)"; }
             else { act = @"HIT"; sub = @"Trage fara risc de bust"; }
-        } else { // 13, 14
+        } else {
             if (d == 5 || d == 6) { act = @"DOUBLE"; sub = @"Dubleaza vs 5..6 (altfel Hit)"; }
             else { act = @"HIT"; sub = @"Trage fara risc de bust"; }
         }
     } else {
-        // HARD
         if (p >= 17) {
             act = @"STAND"; sub = @"Stai mereu de la 17 in sus";
         } else if (p >= 13 && p <= 16) {
